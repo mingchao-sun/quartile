@@ -2,6 +2,18 @@ importScripts("i18n.js", "tables.js");
 
 const TTL = 30 * 24 * 3600 * 1000;
 
+// 点击工具栏图标时直接打开选项页
+chrome.action?.onClicked?.addListener(() => chrome.runtime.openOptionsPage());
+
+// 升级后清理旧版遗留的缓存键（v1.0.0 的 tbl2: 与 ot2:）
+chrome.runtime?.onInstalled?.addListener(async () => {
+  try {
+    const all = await chrome.storage.local.get(null);
+    const stale = Object.keys(all).filter(k => k.startsWith("tbl2:") || k.startsWith("ot2:"));
+    if (stale.length) await chrome.storage.local.remove(stale);
+  } catch { /* ignore */ }
+});
+
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg.type !== "getMetrics") return false;
   getMetrics(msg)
@@ -11,21 +23,46 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   return true;
 });
 
+async function getApiKey() {
+  const { openalexKey } = await chrome.storage.local.get("openalexKey");
+  return typeof openalexKey === "string" ? openalexKey.trim() : "";
+}
+
+function oaUrl(url, apiKey) {
+  if (!apiKey) return url;
+  return url + (url.includes("?") ? "&" : "?") + "api_key=" + encodeURIComponent(apiKey);
+}
+
+function normNames(names) {
+  return [...new Set((names || []).map(n => n.replace(/\s+/g, "").toLowerCase()).filter(Boolean))].sort();
+}
+
 // 论文被引用数（缓存）
 async function getMetrics({ doi, title, year, names }) {
-  const key = doi ? "oa2:" + doi : "ot2:" + title;
+  let key;
+  let want = [];
+  if (doi) {
+    key = "oa2:" + doi;
+  } else {
+    want = normNames(names);
+    if (want.length === 0) return { citations: null }; // 未设置作者名时不检索、不缓存
+    key = "ot3:" + want.join("|") + ":" + title;
+  }
+
   const cached = (await chrome.storage.local.get(key))[key];
   if (cached && Date.now() - cached.t < TTL) return cached.data;
 
+  const apiKey = await getApiKey();
   let w = null;
   if (doi) {
-    const r = await fetch(`https://api.openalex.org/works/doi:${doi}?select=cited_by_count,open_access,primary_location`);
+    const safeDoi = doi.replace(/#/g, "%23").replace(/\?/g, "%3F");
+    const r = await fetch(oaUrl(`https://api.openalex.org/works/doi:${safeDoi}?select=cited_by_count,open_access,primary_location`, apiKey));
     if (r.status !== 404) {
       if (!r.ok) throw new Error("OpenAlex " + r.status);
       w = await r.json();
     }
   } else {
-    w = await findByTitle(title, year, names);
+    w = await findByTitle(title, year, want, apiKey);
   }
 
   let data = { citations: null };
@@ -37,7 +74,7 @@ async function getMetrics({ doi, title, year, names }) {
       journal: null
     };
     const sid = w.primary_location?.source?.id;
-    if (sid) data.journal = await getSource(sid);
+    if (sid) data.journal = await getSource(sid, apiKey);
   }
 
   await chrome.storage.local.set({ [key]: { t: Date.now(), data } });
@@ -45,14 +82,15 @@ async function getMetrics({ doi, title, year, names }) {
 }
 
 // 期刊指标（OpenAlex 的 2 年平均被引，缓存）
-async function getSource(sid) {
+async function getSource(sid, apiKey = "") {
   const id = sid.split("/").pop();
   const key = "src2:" + id;
   const cached = (await chrome.storage.local.get(key))[key];
   if (cached && Date.now() - cached.t < TTL) return cached.data;
 
-  const r = await fetch(`https://api.openalex.org/sources/${id}?select=display_name,summary_stats,is_in_doaj,issn,issn_l`);
-  if (!r.ok) return null;
+  const r = await fetch(oaUrl(`https://api.openalex.org/sources/${id}?select=display_name,summary_stats,is_in_doaj,issn,issn_l`, apiKey));
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error("OpenAlex source " + r.status);
   const j = await r.json();
   const data = {
     name: j.display_name ?? null,
@@ -74,7 +112,7 @@ async function enabledIds() {
 // 数据表：下载 → 解析 → 缓存（每个表只下载一次，并发请求共享同一个 Promise）
 const inflight = {};
 async function loadTable(id) {
-  const key = "tbl2:" + id;
+  const key = "tbl3:" + id;
   const cached = (await chrome.storage.local.get(key))[key];
   if (cached && Date.now() - cached.t < TTL) return cached.data;
   if (inflight[id]) return inflight[id];
@@ -110,12 +148,17 @@ async function attachTables(res) {
 }
 
 // 无 DOI 时按标题检索，并用年份、标题相似度、作者三重校验
-async function findByTitle(title, year, names) {
-  if (!names || names.length === 0) return null; // 未设置作者名时不做标题检索
-  const url = "https://api.openalex.org/works?search=" + encodeURIComponent(title.slice(0, 200)) +
-    "&per-page=5&select=title,publication_year,cited_by_count,open_access,primary_location,authorships";
-  const j = await (await fetch(url)).json();
-  const want = names.map(n => n.replace(/\s+/g, "").toLowerCase());
+async function findByTitle(title, year, names, apiKey = "") {
+  const want = normNames(names);
+  if (want.length === 0) return null; // 未设置作者名时不做标题检索
+  const url = oaUrl(
+    "https://api.openalex.org/works?search=" + encodeURIComponent(title.slice(0, 200)) +
+      "&per-page=5&select=title,publication_year,cited_by_count,open_access,primary_location,authorships",
+    apiKey
+  );
+  const r = await fetch(url);
+  if (!r.ok) throw new Error("OpenAlex " + r.status);
+  const j = await r.json();
 
   for (const w of j.results || []) {
     if (year && Math.abs((w.publication_year || 0) - year) > 1) continue;

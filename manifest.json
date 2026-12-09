@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Quartile",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Journal and citation metrics beside researchmap papers, with optional JCR, CAS, CCF and warning tables. Unofficial.",
   "permissions": ["storage", "unlimitedStorage"],
   "host_permissions": [

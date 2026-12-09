@@ -59,6 +59,27 @@ Host `PRIVACY.md` from the GitHub repository and paste its URL here: `https://gi
   5. A paper with CCF or warning-list labels.
 - Optional marquee 1400×560: not yet created.
 
+## Release notes — v1.1.0
+
+- **English:**
+  - Fix a bug where papers without a DOI were cached as "not indexed" for 30 days if visited before setting author names.
+  - Fix HTTP error handling for OpenAlex title search, OpenAlex journal lookup, and researchmap paper detail fetches so transient rate limits (429/502) are not cached.
+  - Add an optional OpenAlex API key setting in Options to avoid shared-IP daily limits on title search.
+  - Index Chinese journal titles (`中文刊名`) in CCF-T 2025 (and XR 2026) so all 68 CCF-T 2025 journals are matched.
+  - Support dynamically loaded paper lists on researchmap, open Options when clicking the toolbar icon, and let "Clear cache" clear both table and paper caches.
+- **日本語:**
+  - 著者名設定前に閲覧したDOIなし論文が30日間「未収録」としてキャッシュされる不具合を修正。
+  - OpenAlex検索・雑誌情報取得およびresearchmap詳細ページ取得のHTTPエラー処理を追加し、一時的な制限（429/502）が誤ってキャッシュされないよう改善。
+  - オプション画面に任意のOpenAlex APIキー設定を追加（題名検索のIP共有上限を回避）。
+  - CCF-T 2025等の中国語誌名（`中文刊名`）インデックスに対応（全68誌を網羅）。
+  - 動的に追加読み込みされる論文リストへの自動表示、ツールバーアイコンクリックでのオプション画面起動、キャッシュ全消去に対応。
+- **中文:**
+  - 修复在未填写作者名前访问页面时，无 DOI 论文会被错误缓存为空结果 30 天导致后续填写作者名仍不生效的 Bug。
+  - 补齐 OpenAlex 标题检索、期刊查询及 researchmap 详情页请求的 HTTP 状态码校验，避免限流（429/502）时误判或缓存空结果。
+  - 选项页新增可选的 OpenAlex API Key 配置，避免共享 IP 下的标题检索每日限额。
+  - 修复 CCF-T 2025 中文刊名未索引问题，完整覆盖全部 68 本期刊。
+  - 支持 researchmap 动态加载论文自动补标；点击工具栏图标可直接打开选项页；「清除缓存」同时清理数据表与论文指标缓存。
+
 ## Before submitting
 
 1. Fill in the copyright holder in `LICENSE`.

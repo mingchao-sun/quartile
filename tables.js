@@ -106,12 +106,12 @@ const SPEC = {
   }
 };
 
-// 构建两个索引：byIssn（ISSN/EISSN）与 byName（期刊英文名，标准化后）
+// 构建两个索引：byIssn（ISSN/EISSN）与 byName（期刊英文名/中文刊名，标准化后）
 function buildTable(kind, text) {
   const rows = parseCSV(text);
   const H = rows[0] || [];
   const describe = SPEC[kind](H);
-  const nameI = H.findIndex(h => /^journal$/i.test(h));
+  const nameIdx = H.map((h, i) => (/^(journal|中文刊名)$/i.test(h) ? i : -1)).filter(i => i >= 0);
   const issnIdx = H.map((h, i) => (/issn/i.test(h) ? i : -1)).filter(i => i >= 0); // 兼容 ISSN、EISSN、ISSN/EISSN
   const byIssn = {}, byName = {};
   for (const r of rows.slice(1)) {
@@ -123,8 +123,8 @@ function buildTable(kind, text) {
         if (k.length === 8 && !(k in byIssn)) byIssn[k] = d;
       }
     }
-    if (nameI >= 0) {
-      const k = normName(r[nameI]);
+    for (const i of nameIdx) {
+      const k = normName(r[i]);
       if (k && !(k in byName)) byName[k] = d;
     }
   }

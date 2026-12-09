@@ -21,9 +21,11 @@ Journal and citation metrics shown beside papers on [researchmap](https://resear
 3. Open **Options** from the extension's menu. Choose a language, enter your author names, and tick the tables you want.
 4. Reload any researchmap researcher page.
 
-## Author names
+## Author names & OpenAlex API key
 
 Title matching for papers without a DOI needs the names as they appear in OpenAlex, separated by commas (for example `Taro Yamada, 山田太郎`). If the field is empty, those papers are not matched by title, which avoids showing another author's metrics.
+
+OpenAlex singleton lookups (by DOI or source ID) remain free without an API key, while title searches share a small per-IP daily budget ($0.10/day) when anonymous. You can optionally enter a free personal API key from [OpenAlex](https://openalex.org/settings/api) in **Options** for a dedicated $1/day quota.
 
 ## Data sources and licensing
 
